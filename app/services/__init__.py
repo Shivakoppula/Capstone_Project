@@ -1,0 +1,1 @@
+"""Business rules for NetPulse devices and alerts."""
