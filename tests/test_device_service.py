@@ -1,9 +1,13 @@
 from fastapi.testclient import TestClient
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from app.main import create_app
 from app.models import DeviceCreate, DeviceStatus
+from app.db.session import Base
 from app.repositories.device_repository import InMemoryDeviceRepository
+from app.repositories.mysql_device_repository import MySqlDeviceRepository
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
@@ -125,3 +129,26 @@ def test_api_rejects_invalid_ipv4_address() -> None:
         )
 
     assert response.status_code == 422
+
+
+@pytest.fixture
+def mysql_contract_session() -> Session:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+
+
+def test_sqlalchemy_repository_duplicate_and_offline_alert(
+    mysql_contract_session: Session,
+) -> None:
+    service = DeviceService(MySqlDeviceRepository(mysql_contract_session))
+
+    service.register(make_device())
+    with pytest.raises(DeviceAlreadyExistsError):
+        service.register(make_device())
+
+    service.update_status("RTR-101", DeviceStatus.OFFLINE)
+    service.update_status("RTR-101", DeviceStatus.OFFLINE)
+
+    assert len(service.list_alerts()) == 1
