@@ -1,3 +1,6 @@
 .venv/
 __pycache__/
 .pytest_cache/
+
+build_netpulse_doc.py
+Capstone/*.docx
