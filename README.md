@@ -1,6 +1,8 @@
 # NetPulse
 
-NetPulse is a small modular-monolith API for registering devices, updating their status, and recording offline-transition alerts. It uses in-memory storage only; device and alert data reset when the application restarts. It does not probe devices or connect to a database.
+NetPulse is a modular-monolith FastAPI API for registering devices, updating their status, and recording offline-transition alerts. It includes isolated in-memory storage and an optional MySQL repository using SQLAlchemy.
+
+The in-memory repository is used by default, so device and alert data reset whenever the application restarts. Set `NETPULSE_REPOSITORY=mysql` to select MySQL persistence.
 
 ## Run
 
@@ -24,6 +26,25 @@ Interactive API documentation is available at <http://127.0.0.1:8000/docs>; the 
 
 ```bash
 python -m pytest -q
+```
+
+## MySQL and migrations
+
+Copy `.env.example` to `.env`, set the MySQL connection values, create the database and user, then apply migrations:
+
+```bash
+alembic upgrade head
+alembic current
+NETPULSE_REPOSITORY=mysql uvicorn app.main:app --reload
+```
+
+The migration history includes an initial `devices` and `alerts` schema and a later optional `devices.location` column:
+
+```bash
+alembic revision --autogenerate -m "describe schema change"
+alembic upgrade head
+alembic downgrade -1
+alembic upgrade head
 ```
 
 ## Architecture
