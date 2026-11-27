@@ -38,6 +38,7 @@ class DeviceCreate(BaseModel):
     device_type: DeviceType
     ip_address: IPv4Address
     status: DeviceStatus = DeviceStatus.ONLINE
+    location: str | None = None
 
     @field_validator("ip_address", mode="before")
     @classmethod
@@ -57,6 +58,7 @@ class DeviceResponse(BaseModel):
     device_type: DeviceType
     ip_address: IPv4Address
     status: DeviceStatus
+    location: str | None = None
 
 
 class StatusUpdate(BaseModel):

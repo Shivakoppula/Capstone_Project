@@ -19,6 +19,7 @@ class MySqlDeviceRepository:
             device_type=device.device_type.value,
             ip_address=str(device.ip_address),
             status=device.status.value,
+            location=device.location,
         )
         self._session.add(row)
         try:
@@ -84,4 +85,5 @@ class MySqlDeviceRepository:
             device_type=row.device_type,
             ip_address=row.ip_address,
             status=row.status,
+            location=row.location,
         )

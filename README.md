@@ -1,8 +1,8 @@
 # NetPulse
 
-NetPulse is a modular-monolith FastAPI API for registering devices, updating their status, and recording offline-transition alerts. It includes isolated in-memory storage and an optional MySQL repository using SQLAlchemy.
+NetPulse is a modular-monolith FastAPI API for registering devices, updating their status, and recording offline-transition alerts. It includes isolated in-memory storage and optional MongoDB and MySQL repositories.
 
-The in-memory repository is used by default, so device and alert data reset whenever the application restarts. Set `NETPULSE_REPOSITORY=mysql` to select MySQL persistence.
+The in-memory repository is used by default, so device and alert data reset whenever the application restarts. Set `NETPULSE_REPOSITORY=mongodb` for MongoDB persistence or `NETPULSE_REPOSITORY=mysql` for MySQL persistence.
 
 ## Run
 
@@ -21,6 +21,8 @@ uvicorn app.main:app --reload
 ```
 
 Interactive API documentation is available at <http://127.0.0.1:8000/docs>; the OpenAPI schema is at <http://127.0.0.1:8000/openapi.json>.
+
+FastAPI builds `/openapi.json` from the route declarations, request/response models, status codes, and documented error responses. Swagger UI at `/docs` renders that schema, including the request examples declared by the Pydantic models.
 
 ## Test
 
@@ -47,11 +49,32 @@ alembic downgrade -1
 alembic upgrade head
 ```
 
+## MongoDB
+
+Set `MONGODB_URI`, `MONGODB_DB_NAME`, `DEVICES_COLLECTION`, and `ALERTS_COLLECTION` in `.env` (see `.env.example`), then select the backend:
+
+```bash
+NETPULSE_REPOSITORY=mongodb uvicorn app.main:app --reload
+```
+
+MongoDB must be reachable at startup. The application creates the unique `devices.device_id` index and lookup indexes on `alerts.device_id` and `alerts.timestamp` before serving requests. To initialize and inspect them manually:
+
+```bash
+python -c "from app.db.mongo import get_db, close_mongo_client; from app.db.collections import ensure_indexes; db = get_db(); ensure_indexes(db); print(db.list_collection_names(), db.devices.index_information()); close_mongo_client()"
+```
+
+The device document's `location` field is optional. Documents created before the field existed are returned with `location: null`. MongoDB's internal `_id` is not part of API responses.
+
+## Latest Verification (2026-11-27)
+
+`python -m pytest -q` completed with 12 passing tests and one third-party deprecation warning. MongoDB repository and startup behavior is covered with isolated fake collections; a live MongoDB server was not available at `localhost:27017`, so live persistence and index creation still need verification against a running server.
+
 ## Architecture
 
 - Routes validate HTTP requests and translate service errors into HTTP responses.
 - The service owns registration, lookup, and online-to-offline transition rules.
 - The repository owns device and alert storage. Its protocol allows a later database repository to replace the in-memory implementation without moving business rules into the HTTP layer.
 - The event function creates and stores an alert only through the repository interface.
+- The MongoDB repository uses the same protocol as the in-memory repository; selection changes persistence without changing service rules or routes.
 
 The app is a modular monolith: its layers are separated in one Python application and run as one deployable process.
