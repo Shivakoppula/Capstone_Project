@@ -4,6 +4,9 @@ NetPulse is a modular-monolith FastAPI API for registering devices, updating the
 
 The in-memory repository is used by default, so device and alert data reset whenever the application restarts. Set `NETPULSE_REPOSITORY=mongodb` for MongoDB persistence or `NETPULSE_REPOSITORY=mysql` for MySQL persistence.
 
+The React + Vite dashboard lives in [`UI_React/`](./UI_React). The API remains in this repository root under `app/`.
+The full-stack version is tracked in [`VERSION`](./VERSION) and the frontend package metadata.
+
 ## Run
 
 Create and activate a virtual environment, then install dependencies:
@@ -23,6 +26,27 @@ uvicorn app.main:app --reload
 Interactive API documentation is available at <http://127.0.0.1:8000/docs>; the OpenAPI schema is at <http://127.0.0.1:8000/openapi.json>.
 
 FastAPI builds `/openapi.json` from the route declarations, request/response models, status codes, and documented error responses. Swagger UI at `/docs` renders that schema, including the request examples declared by the Pydantic models.
+
+## React dashboard
+
+The Vite development server runs on port 5173. FastAPI allows the local Vite origins `http://localhost:5173` and `http://127.0.0.1:5173` through CORS.
+
+```bash
+cd UI_React
+npm install
+cp .env.example .env
+npm run dev
+```
+
+`UI_React/.env.example` configures `VITE_API_BASE_URL` for the local API. The dashboard checks `/health`, lists and registers devices, changes device status, and displays alerts. Components and all API requests are kept under `UI_React/src/`.
+
+Build and lint the frontend with:
+
+```bash
+cd UI_React
+npm run build
+npm run lint
+```
 
 ## Test
 
@@ -65,9 +89,9 @@ python -c "from app.db.mongo import get_db, close_mongo_client; from app.db.coll
 
 The device document's `location` field is optional. Documents created before the field existed are returned with `location: null`. MongoDB's internal `_id` is not part of API responses.
 
-## Latest Verification (2026-11-27)
+## Latest Verification (2026-11-30)
 
-`python -m pytest -q` completed with 12 passing tests and one third-party deprecation warning. MongoDB repository and startup behavior is covered with isolated fake collections; a live MongoDB server was not available at `localhost:27017`, so live persistence and index creation still need verification against a running server.
+`./.venv/bin/python -m pytest -q` completed with 13 passing tests and one third-party deprecation warning. `cd UI_React && npm run build` and `npm run lint` passed. A local browser/API smoke test verified health, CORS preflight, device registration and listing, status updates, and alert display. MongoDB repository and startup behavior is covered with isolated fake collections; live MongoDB/MySQL persistence still requires verification against running database servers.
 
 ## Architecture
 

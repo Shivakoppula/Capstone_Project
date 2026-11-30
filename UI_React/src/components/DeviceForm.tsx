@@ -1,0 +1,86 @@
+import { useState, type FormEvent } from 'react'
+import type { DeviceType, NewDevice } from '../api/netpulse'
+
+interface DeviceFormProps {
+  submitting: boolean
+  onCreate: (device: NewDevice) => Promise<void>
+}
+
+const ipv4Pattern =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
+
+export function DeviceForm({ submitting, onCreate }: DeviceFormProps) {
+  const [formError, setFormError] = useState('')
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError('')
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const ipAddress = String(data.get('ip_address')).trim()
+    if (!ipv4Pattern.test(ipAddress)) {
+      setFormError('Enter a valid IPv4 address.')
+      return
+    }
+
+    const device: NewDevice = {
+      device_id: String(data.get('device_id')).trim(),
+      name: String(data.get('name')).trim(),
+      device_type: String(data.get('device_type')) as DeviceType,
+      ip_address: ipAddress,
+      status: 'online',
+      location: String(data.get('location')).trim() || null,
+    }
+
+    try {
+      await onCreate(device)
+      form.reset()
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not register device.')
+    }
+  }
+
+  return (
+    <form className="device-form" onSubmit={handleSubmit}>
+      <div className="form-grid">
+        <label>
+          Device ID
+          <input name="device_id" maxLength={64} placeholder="RTR-101" required />
+        </label>
+        <label>
+          Device name
+          <input name="name" maxLength={255} placeholder="Branch Router" required />
+        </label>
+        <label>
+          Type
+          <select name="device_type" defaultValue="router">
+            <option value="router">Router</option>
+            <option value="switch">Switch</option>
+            <option value="server">Server</option>
+          </select>
+        </label>
+        <label>
+          IPv4 address
+          <input
+            name="ip_address"
+            inputMode="decimal"
+            placeholder="192.168.10.1"
+            required
+          />
+        </label>
+        <label className="form-grid__wide">
+          Location <span className="muted">(optional)</span>
+          <input name="location" maxLength={255} placeholder="Building A" />
+        </label>
+      </div>
+      {formError && (
+        <p className="form-error" role="alert">
+          {formError}
+        </p>
+      )}
+      <button className="button button--primary" type="submit" disabled={submitting}>
+        {submitting ? 'Registering…' : 'Register device'}
+      </button>
+    </form>
+  )
+}

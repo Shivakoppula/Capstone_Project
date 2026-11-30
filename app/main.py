@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.db.collections import ensure_indexes
 from app.db.mongo import close_mongo_client, get_db
@@ -36,6 +37,16 @@ def create_app(repository: DeviceRepository | None = None) -> FastAPI:
         title="NetPulse",
         description="Modular network device monitoring API",
         lifespan=lifespan,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     mysql_mode = repository_mode == "mysql" and repository is None

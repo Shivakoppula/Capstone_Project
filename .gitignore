@@ -1,6 +1,9 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.env
+.env.*
+!.env.example
 
 build_netpulse_doc.py
 Capstone/*.docx

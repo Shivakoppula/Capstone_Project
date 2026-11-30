@@ -131,6 +131,22 @@ def test_api_rejects_invalid_ipv4_address() -> None:
     assert response.status_code == 422
 
 
+def test_frontend_origin_is_allowed_by_cors() -> None:
+    with TestClient(create_app()) as client:
+        response = client.options(
+            "/devices",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
 @pytest.fixture
 def mysql_contract_session() -> Session:
     engine = create_engine("sqlite+pysqlite:///:memory:")
