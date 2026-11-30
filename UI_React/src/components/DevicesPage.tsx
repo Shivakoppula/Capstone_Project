@@ -102,9 +102,9 @@ export function DevicesPage() {
         )}
         {loading ? (
           <p className="empty-state">Loading devices…</p>
-        ) : devices.length === 0 ? (
+        ) : devices.length === 0 && !error ? (
           <p className="empty-state">No devices registered yet. Add one above to get started.</p>
-        ) : (
+        ) : devices.length === 0 ? null : (
           <div className="table-scroll">
             <table>
               <thead>

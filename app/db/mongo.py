@@ -14,7 +14,10 @@ def get_mongo_client() -> MongoClient:
 
 
 def get_db() -> Database:
-    return get_mongo_client()[MONGODB_DB_NAME]
+    client = get_mongo_client()
+    if MONGODB_DB_NAME:
+        return client[MONGODB_DB_NAME]
+    return client.get_default_database(default="netpulse_db")
 
 
 def close_mongo_client() -> None:

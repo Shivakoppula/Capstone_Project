@@ -17,15 +17,21 @@ export function DeviceForm({ submitting, onCreate }: DeviceFormProps) {
     setFormError('')
     const form = event.currentTarget
     const data = new FormData(form)
+    const deviceId = String(data.get('device_id')).trim()
+    const name = String(data.get('name')).trim()
     const ipAddress = String(data.get('ip_address')).trim()
+    if (!deviceId || !name) {
+      setFormError('Device ID and device name cannot be blank.')
+      return
+    }
     if (!ipv4Pattern.test(ipAddress)) {
       setFormError('Enter a valid IPv4 address.')
       return
     }
 
     const device: NewDevice = {
-      device_id: String(data.get('device_id')).trim(),
-      name: String(data.get('name')).trim(),
+      device_id: deviceId,
+      name,
       device_type: String(data.get('device_type')) as DeviceType,
       ip_address: ipAddress,
       status: 'online',

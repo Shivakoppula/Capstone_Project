@@ -8,7 +8,7 @@
 
 ## Frontend conventions
 
-- Put API calls in `UI_React/src/api/` and use `import.meta.env.VITE_API_BASE_URL`.
+- Put API calls in `UI_React/src/api/` and use same-origin `/api` paths. Configure the development proxy with the server-side `API_PROXY_TARGET` setting.
 - Put reusable UI components in `UI_React/src/components/`.
 - Match API payloads to the Pydantic models and keep explicit loading and error states for asynchronous work.
 - Do not hardcode the API origin in components.

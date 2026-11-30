@@ -4,12 +4,14 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-from app.config import DATABASE_URL
+from app.config import DATABASE_URL, url_kind
 from app.db.models import Alert, Device
 from app.db.session import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+if url_kind == "mongodb":
+    raise ValueError("Alembic requires a MySQL DATABASE_URL, not a MongoDB URL")
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

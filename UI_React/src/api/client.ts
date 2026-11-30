@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+const API_BASE_PATH = '/api'
 
 export async function apiRequest<T>(
   path: string,
@@ -9,7 +9,7 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json')
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${API_BASE_PATH}${path}`, {
     ...options,
     headers,
     credentials: 'include',

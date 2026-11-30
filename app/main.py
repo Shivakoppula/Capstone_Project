@@ -1,10 +1,10 @@
-import os
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import get_repository_mode
 from app.db.collections import ensure_indexes
 from app.db.mongo import close_mongo_client, get_db
 from app.repositories.device_repository import (
@@ -17,9 +17,7 @@ from app.services.device_service import DeviceService
 
 
 def create_app(repository: DeviceRepository | None = None) -> FastAPI:
-    repository_mode = os.getenv("NETPULSE_REPOSITORY", "memory").lower()
-    if repository_mode not in {"memory", "mysql", "mongodb", "mongo"}:
-        raise ValueError(f"Unsupported NETPULSE_REPOSITORY: {repository_mode}")
+    repository_mode = get_repository_mode()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
