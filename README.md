@@ -33,20 +33,14 @@ FastAPI builds `/openapi.json` from the route declarations, request/response mod
 
 ## Choose a database by URL
 
-Copy `.env.example` to `.env` if needed and set a single `DATABASE_URL` there:
-
-```dotenv
-# Use one of these examples, not both:
-DATABASE_URL=mongodb://localhost:27017/netpulse_db
-# DATABASE_URL=mysql+pymysql://USER:PASSWORD@HOST:3306/netpulse_db
-```
-
-Replace MySQL placeholders privately with your own connection details; URL-encode
-special characters in the username and password. Never commit `.env` or send
-credentials in chat. MongoDB URLs may use `mongodb://` or `mongodb+srv://`;
-MySQL URLs may use `mysql://` or `mysql+pymysql://`. For MongoDB, the URL's
-database name is used unless `MONGODB_DB_NAME` is set; if neither is supplied,
-the database defaults to `netpulse_db`.
+Copy `.env.example` to `.env` only if you do not already have a private
+configuration file. Set `DATABASE_URL` privately to your MongoDB or MySQL
+connection string; do not put connection strings or credentials in the
+repository or send them in chat. Supported schemes are MongoDB standard and
+SRV, and MySQL with the PyMySQL driver. URL-encode special characters in
+MySQL credentials. For MongoDB, the URL's database name is used unless
+`MONGODB_DB_NAME` is set; if neither is supplied, the database defaults to
+`netpulse_db`.
 
 Leave `NETPULSE_REPOSITORY` unset or set it to `auto`, then run:
 
