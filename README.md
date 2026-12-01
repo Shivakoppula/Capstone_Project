@@ -1,5 +1,63 @@
 # NetPulse
 
+## Workflow Chart
+
+```mermaid
+flowchart TD
+    A[User opens React dashboard] --> B[App loads Devices or Alerts page]
+    B --> C{Selected view}
+
+    C -->|Devices| D[GET /api/devices]
+    C -->|Alerts| E[GET /api/alerts]
+
+    D --> F[Vite proxy removes /api prefix]
+    E --> F
+    F --> G[FastAPI route in app/routes/devices.py]
+    G --> H{Repository mode}
+
+    H -->|No database| I[In-memory repository]
+    H -->|MongoDB| J[MongoDB repository]
+    H -->|MySQL or SQLite| K[MySQL repository]
+
+    I --> L[DeviceService applies business rules]
+    J --> L
+    K --> L
+    L --> M[Repository reads or writes devices and alerts]
+    M --> N[Pydantic response model]
+    N --> O[FastAPI HTTP response]
+    O --> P[Vite /api proxy]
+    P --> Q[React state updates dashboard]
+
+    R[User registers device] --> S[POST /api/devices]
+    S --> F
+    S --> T[Validate DeviceCreate]
+    T --> U{device_id already exists?}
+    U -->|Yes| V[409 Device already exists]
+    U -->|No| W[Repository stores device]
+    W --> D
+
+    X[User changes device status] --> Y[PATCH /api/devices/:id/status]
+    Y --> F
+    Y --> Z[Validate StatusUpdate]
+    Z --> AA[Find current device]
+    AA --> AB{Device found?}
+    AB -->|No| AC[404 Device not found]
+    AB -->|Yes| AD[Update device status]
+    AD --> AE{online to offline?}
+    AE -->|Yes| AF[Create offline-transition alert]
+    AF --> AG[Save alert in repository]
+    AG --> AH[Updated device response]
+    AE -->|No| AH
+    AH --> Q
+
+    AI[Application startup] --> AJ{NETPULSE_REPOSITORY and DATABASE_URL}
+    AJ -->|No database URL| I
+    AJ -->|MongoDB URL| J
+    AJ -->|MySQL or SQLite URL| K
+```
+
+The dashboard uses the React components in `UI_React/src/components/`, sends JSON requests through `UI_React/src/api/netpulse.ts`, and reaches FastAPI through the `/api` proxy. FastAPI routes validate requests, translate service exceptions into HTTP errors, and delegate business operations to `DeviceService`. The service coordinates devices and alerts through the repository protocol; startup selects in-memory, MongoDB, or SQL persistence. An `online` to `offline` transition creates a timestamped alert automatically.
+
 NetPulse is a modular-monolith FastAPI API for registering devices, updating their status, and recording offline-transition alerts. It includes isolated in-memory storage and optional MongoDB and MySQL repositories.
 
 The in-memory repository is used when neither `DATABASE_URL` nor `NETPULSE_REPOSITORY` is set, so device and alert data reset whenever the application restarts. Set `DATABASE_URL` to a MongoDB or MySQL URL to select that database automatically, or explicitly select a backend with `NETPULSE_REPOSITORY`.
