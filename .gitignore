@@ -1,7 +1,15 @@
 .venv/
 venv/
 __pycache__/
+*.py[cod]
 .pytest_cache/
+*.db
+Fast_API_SQL_Alchemy/*.db
+Fast_API_SQL_Alchemy/*.docx
+Fast_API_SQL_Alchemy/.venv/
+Fast_API_SQL_Alchemy/__pycache__/
+Fast_API_SQL_Alchemy/.pytest_cache/
+Fast_API_SQL_Alchemy/*.docx
 .env
 .env.*
 !.env.example
