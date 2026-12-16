@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: netpulse-backend
+  namespace: netpulse
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: netpulse-backend
+  template:
+    metadata:
+      labels:
+        app: netpulse-backend
+    spec:
+      initContainers:
+        - name: wait-for-mysql
+          image: netpulse-backend:v1
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              import os
+              import time
+              import pymysql
+
+              deadline = time.monotonic() + 180
+              while True:
+                  try:
+                      connection = pymysql.connect(
+                          host="netpulse-mysql",
+                          user=os.environ["MYSQL_USER"],
+                          password=os.environ["MYSQL_PASSWORD"],
+                          database=os.environ["MYSQL_DATABASE"],
+                          connect_timeout=3,
+                      )
+                      connection.close()
+                      break
+                  except pymysql.MySQLError:
+                      if time.monotonic() >= deadline:
+                          raise
+                      time.sleep(2)
+          envFrom:
+            - secretRef:
+                name: netpulse-secret
+      containers:
+        - name: backend
+          image: netpulse-backend:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          command:
+            - sh
+            - -c
+            - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+          envFrom:
+            - configMapRef:
+                name: netpulse-config
+            - secretRef:
+                name: netpulse-secret
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: netpulse-backend
+  namespace: netpulse
+spec:
+  selector:
+    app: netpulse-backend
+  ports:
+    - port: 8000
+      targetPort: 8000

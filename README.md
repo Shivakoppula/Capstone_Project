@@ -152,6 +152,45 @@ npm run build
 npm run lint
 ```
 
+## Docker and Kubernetes lab
+
+The container setup runs the existing FastAPI backend, React/Vite frontend, and MySQL persistence. The separate Cisco poller and PostgreSQL services in the companion lab guide are not part of this repository.
+
+Copy `.env.example` to `.env`, change both sample passwords, then start the local stack:
+
+```bash
+cp .env.example .env
+./.venv/bin/python -m pip download --dest docker-wheelhouse -r requirements.txt
+docker compose up --build -d
+docker compose ps
+curl http://localhost:8000/health
+```
+
+Open the dashboard at <http://localhost:8080>. Stop the services with `docker compose down`; the named MySQL volume is retained.
+
+To deploy the same images to Minikube, build and load them, then apply the manifests:
+
+```bash
+docker compose build
+minikube start --driver=docker --cpus=2 --memory=4096
+minikube image load netpulse-backend:v1
+minikube image load netpulse-frontend:v1
+kubectl apply -f k8s/
+kubectl get pods -n netpulse -w
+kubectl get all,pvc -n netpulse
+minikube service netpulse-frontend -n netpulse
+```
+
+Create the Kubernetes Secret from the ignored local `.env.k8s` file before applying the workload. On a fresh cluster, first create the namespace, then create the Secret, then apply the remaining manifests:
+
+```bash
+kubectl apply -f k8s/00-namespace.yaml
+kubectl create secret generic netpulse-secret -n netpulse --from-env-file=.env.k8s --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f k8s/
+```
+
+The backend runs Alembic migrations before starting. Keep it at one replica while deploying schema changes. Remove the lab resources with `kubectl delete namespace netpulse`, then stop Minikube with `minikube stop`.
+
 ## Test
 
 ```bash
@@ -228,3 +267,9 @@ The device document's `location` field is optional. Documents created before the
 - The MongoDB repository uses the same protocol as the in-memory repository; selection changes persistence without changing service rules or routes.
 
 The app is a modular monolith: its layers are separated in one Python application and run as one deployable process.
+
+
+
+## Local database credentials
+
+Docker Compose credentials are kept in the ignored `.env` file. Kubernetes credentials are provisioned from the ignored `.env.k8s` file. Do not copy real credentials into this README or tracked manifests.
