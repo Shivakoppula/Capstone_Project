@@ -12,7 +12,7 @@ export async function apiRequest<T>(
   const response = await fetch(`${API_BASE_PATH}${path}`, {
     ...options,
     headers,
-    credentials: 'include',
+    credentials: 'omit',
   })
 
   if (!response.ok) {

@@ -139,7 +139,7 @@ test.beforeAll(async () => {
   } catch (error) {
     await stopProcess(vite)
     await stopProcess(api)
-    await rm(tempDir, { recursive: true, force: true })
+    await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
     throw error
   }
 })
@@ -151,9 +151,34 @@ test.afterAll(async () => {
     try {
       await stopProcess(api)
     } finally {
-      if (tempDir) await rm(tempDir, { recursive: true, force: true })
+      if (tempDir) {
+        await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      }
     }
   }
+})
+
+test('does not store or send browser credentials with API requests', async ({ page }) => {
+  await page.context().addCookies([
+    { name: 'session', value: 'test-value', url: frontendUrl },
+  ])
+  let deviceRequestHeaders: Record<string, string> | undefined
+  page.on('request', (request) => {
+    if (
+      request.url() === `${frontendUrl}/api/devices` &&
+      request.method() === 'GET'
+    ) {
+      deviceRequestHeaders = request.headers()
+    }
+  })
+
+  await page.goto(frontendUrl)
+  await expect(page.getByRole('status')).toHaveText('API connected')
+  expect(deviceRequestHeaders).toBeDefined()
+  expect(deviceRequestHeaders).not.toHaveProperty('cookie')
+  expect(deviceRequestHeaders).not.toHaveProperty('authorization')
+  expect(deviceRequestHeaders).not.toHaveProperty('x-api-key')
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([])
 })
 
 test('rejects missing, blank, and invalid IPv4 input without writing to the database', async ({ page }) => {
@@ -163,25 +188,28 @@ test('rejects missing, blank, and invalid IPv4 input without writing to the data
   })
   await page.goto(frontendUrl)
   await expect(page.getByRole('status')).toHaveText('API connected')
-  await page.getByRole('button', { name: 'Register device' }).click()
+  await expect(page.getByLabel('Device ID')).not.toBeVisible()
+  await page.getByRole('button', { name: 'Register device', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Register a device' })).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Register device' }).click()
   await expect(page.locator('input[name="device_id"]:invalid')).toHaveCount(1)
 
   await page.getByLabel('Device ID').fill('   ')
-  await page.getByLabel('Device name').fill('Router')
+  await page.getByRole('dialog').getByLabel('Device name').fill('Router')
   await page.getByLabel('IPv4 address').fill('192.168.10.1')
-  await page.getByRole('button', { name: 'Register device' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Register device' }).click()
   await expect(page.getByRole('alert')).toHaveText('Device ID and device name cannot be blank.')
   await page.getByLabel('Device ID').fill('INVALID-1')
-  await page.getByLabel('Device name').fill('   ')
-  await page.getByRole('button', { name: 'Register device' }).click()
+  await page.getByRole('dialog').getByLabel('Device name').fill('   ')
+  await page.getByRole('dialog').getByRole('button', { name: 'Register device' }).click()
   await expect(page.getByRole('alert')).toHaveText('Device ID and device name cannot be blank.')
 
-  await page.getByLabel('Device name').fill('Invalid IP')
+  await page.getByRole('dialog').getByLabel('Device name').fill('Invalid IP')
   await expect(page.getByLabel('Device ID')).toHaveAttribute('maxlength', '64')
-  await expect(page.getByLabel('Device name')).toHaveAttribute('maxlength', '255')
+  await expect(page.getByRole('dialog').getByLabel('Device name')).toHaveAttribute('maxlength', '255')
   for (const address of ['999.168.1.1', '192.168.1', '2001:db8::1', '192.168.01.1']) {
     await page.getByLabel('IPv4 address').fill(address)
-    await page.getByRole('button', { name: 'Register device' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Register device' }).click()
     await expect(page.getByRole('alert')).toHaveText('Enter a valid IPv4 address.')
   }
   expect(submissions).toBe(0)
@@ -195,37 +223,45 @@ test('shows a loading failure rather than an empty inventory', async ({ page }) 
   await page.goto(frontendUrl)
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByText('No devices registered yet.')).toHaveCount(0)
+  await expect(page.locator('.alert-count')).toHaveCount(0)
   expect(readDatabase()).toEqual({ devices: [], alerts: [] })
 })
 
 test('registers, updates, and persists the device and alert across an API restart', async ({ page }) => {
   await page.goto(frontendUrl)
+  await page.getByRole('button', { name: 'Register device', exact: true }).click()
   await page.getByLabel('Device ID').fill('  RTR-101  ')
-  await page.getByLabel('Device name').fill('  Branch Router  ')
+  await page.getByRole('dialog').getByLabel('Device name').fill('  Branch Router  ')
   await page.getByLabel('IPv4 address').fill('192.168.10.1')
-  await page.getByLabel('Location').fill('Branch Office')
+  await page.getByRole('dialog').getByLabel('Location').fill('Branch Office')
   const registration = page.waitForResponse(
     (response) => response.url() === `${frontendUrl}/api/devices` &&
       response.request().method() === 'POST',
   )
-  await page.getByRole('button', { name: 'Register device' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Register device' }).click()
   expect((await registration).status()).toBe(201)
   const row = page.getByRole('row').filter({ hasText: 'RTR-101' })
   await expect(row).toContainText('Branch Router')
   await expect(row).toContainText('online')
+  await expect(page.getByRole('dialog')).not.toBeVisible()
+  await expect(page.locator('.alert-count')).toHaveCount(0)
   expect(readDatabase().devices).toEqual([
     ['RTR-101', 'Branch Router', 'router', '192.168.10.1', 'online', 'Branch Office'],
   ])
 
+  await page.getByRole('button', { name: 'Register device', exact: true }).click()
   await page.getByLabel('Device ID').fill('RTR-101')
-  await page.getByLabel('Device name').fill('Duplicate')
+  await page.getByRole('dialog').getByLabel('Device name').fill('Duplicate')
   await page.getByLabel('IPv4 address').fill('192.168.10.2')
-  await page.getByRole('button', { name: 'Register device' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Register device' }).click()
   await expect(page.getByText('Device already exists').first()).toBeVisible()
   expect(readDatabase().devices).toHaveLength(1)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
 
   await row.getByRole('button', { name: 'Set offline' }).click()
   await expect(row).toContainText('offline')
+  await expect(page.locator('.alert-count')).toHaveText('1')
   await page.getByRole('button', { name: 'Alerts', exact: true }).click()
   await expect(page.getByText('Device RTR-101 transitioned from online to offline.')).toBeVisible()
   const stored = readDatabase()
@@ -236,6 +272,358 @@ test('registers, updates, and persists the device and alert across an API restar
   api = await startApi()
   await page.reload()
   await expect(page.getByRole('row').filter({ hasText: 'RTR-101' })).toContainText('offline')
+  await expect(page.locator('.alert-count')).toHaveText('1')
   await page.getByRole('button', { name: 'Alerts', exact: true }).click()
   await expect(page.getByText('Device RTR-101 transitioned from online to offline.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Devices', exact: true }).click()
+  await page.getByRole('row').filter({ hasText: 'RTR-101' }).getByRole('button', { name: 'Set online' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'RTR-101' })).toContainText('online')
+  await expect(page.locator('.alert-count')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toHaveAccessibleDescription('0 offline devices')
+  await page.getByRole('button', { name: 'Alerts', exact: true }).click()
+  await expect(page.getByText('Device RTR-101 transitioned from online to offline.')).toBeVisible()
+  expect(readDatabase().alerts).toEqual(stored.alerts)
+})
+
+test('counts offline devices rather than alert history and keeps the count on failed updates', async ({ page }) => {
+  let devices = [
+    { device_id: 'OFF-1', name: 'Router One', device_type: 'router', ip_address: '192.168.1.1', status: 'offline', location: null },
+    { device_id: 'OFF-2', name: 'Router Two', device_type: 'router', ip_address: '192.168.1.2', status: 'offline', location: null },
+    { device_id: 'ON-1', name: 'Server One', device_type: 'server', ip_address: '192.168.1.3', status: 'online', location: null },
+  ]
+  let failUpdate = false
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: devices }))
+  await page.route(`${frontendUrl}/api/devices/OFF-1/status`, (route) => {
+    if (failUpdate) return route.fulfill({ status: 500, json: { detail: 'Status update failed' } })
+    devices = devices.map((device) =>
+      device.device_id === 'OFF-1'
+        ? { ...device, status: device.status === 'offline' ? 'online' : 'offline' }
+        : device,
+    )
+    return route.fulfill({ json: devices[0] })
+  })
+  await page.route(`${frontendUrl}/api/alerts`, (route) => route.fulfill({
+    json: [1, 2, 3].map((id) => ({
+      device_id: 'OFF-1', message: `Historical event ${id}`, timestamp: `2026-12-17T00:00:0${id}Z`,
+    })),
+  }))
+
+  await page.goto(frontendUrl)
+  const badge = page.locator('.alert-count')
+  await expect(badge).toHaveText('2')
+  const labelBounds = await page.locator('.alerts-label > span').boundingBox()
+  const badgeBounds = await badge.boundingBox()
+  if (!labelBounds || !badgeBounds) throw new Error('Alerts label and count must be visible')
+  expect(badgeBounds.x).toBeGreaterThanOrEqual(labelBounds.x + labelBounds.width)
+  expect(badgeBounds.y).toBeLessThan(labelBounds.y)
+  await expect(badge).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const row = page.getByRole('row').filter({ hasText: 'OFF-1' })
+  await row.getByRole('button', { name: 'Set online' }).click()
+  await expect(badge).toHaveText('1')
+  await row.getByRole('button', { name: 'Set offline' }).click()
+  await expect(badge).toHaveText('2')
+
+  failUpdate = true
+  await row.getByRole('button', { name: 'Set online' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Status update failed')
+  await expect(badge).toHaveText('2')
+  await page.getByRole('button', { name: 'Alerts', exact: true }).click()
+  await expect(page.getByText('3 total')).toBeVisible()
+  await expect(badge).toHaveText('2')
+})
+
+test('opens a modal registration dialog with keyboard support on phone, tablet, and desktop screens', async ({ page }) => {
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({
+    json: [{
+      device_id: 'RESPONSIVE-DEVICE',
+      name: 'BranchRouter'.repeat(12),
+      device_type: 'router',
+      ip_address: '192.168.1.1',
+      status: 'offline',
+      location: 'Building'.repeat(20),
+    }],
+  }))
+  await page.route(`${frontendUrl}/api/alerts`, (route) => route.fulfill({
+    json: [{
+      device_id: 'RESPONSIVE-DEVICE',
+      message: 'Device offline notification '.repeat(12),
+      timestamp: '2026-12-17T00:00:00Z',
+    }],
+  }))
+
+  for (const width of [320, 390, 768, 1280]) {
+    const height = width <= 430 ? 640 : 900
+    await page.setViewportSize({ width, height })
+    await page.goto(frontendUrl)
+    await expect(page.getByRole('row').filter({ hasText: 'RESPONSIVE-DEVICE' })).toBeVisible()
+    await expect(page.getByLabel('Device ID')).not.toBeVisible()
+    const toggle = page.getByRole('button', { name: 'Register device', exact: true })
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: 'Register a device' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Device ID')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused()
+    await expect(page.getByLabel('Device ID')).toBeVisible()
+    await expect(dialog.locator('.form-grid .required-marker')).toHaveCount(4)
+    await expect(dialog.locator('.form-grid .required-marker').first()).toHaveCSS('color', 'rgb(186, 53, 44)')
+    await expect(page.getByLabel('Device ID')).toHaveAttribute('required', '')
+    await expect(dialog.getByLabel('Location')).not.toHaveAttribute('required', '')
+    await page.getByLabel('Device ID').fill('DRAFT')
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page.getByLabel('Device ID')).not.toBeVisible()
+    await expect(toggle).toBeFocused()
+    await page.getByRole('button', { name: 'Register device', exact: true }).click()
+    await expect(page.getByLabel('Device ID')).toHaveValue('DRAFT')
+    const dialogBounds = await dialog.boundingBox()
+    if (!dialogBounds) throw new Error('Registration dialog must be visible')
+    expect(dialogBounds.x).toBeGreaterThanOrEqual(0)
+    expect(dialogBounds.y).toBeGreaterThanOrEqual(0)
+    expect(dialogBounds.x + dialogBounds.width).toBeLessThanOrEqual(width)
+    expect(dialogBounds.y + dialogBounds.height).toBeLessThanOrEqual(height)
+    expect(await page.evaluate('document.querySelector("#device-registration").scrollWidth <= document.querySelector("#device-registration").clientWidth')).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).not.toBeVisible()
+    await expect(toggle).toBeFocused()
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width)
+
+    await page.getByRole('button', { name: 'Alerts', exact: true }).click()
+    await expect(page.locator('.alert-item')).toBeVisible()
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width)
+  }
+})
+
+test('filters, sorts, paginates, and refreshes the dashboard inventory and summary cards', async ({ page }) => {
+  let devices = Array.from({ length: 12 }, (_, index) => ({
+    device_id: `DEV-${String(index + 1).padStart(2, '0')}`,
+    name: `Device ${String(index + 1).padStart(2, '0')}`,
+    device_type: 'router',
+    ip_address: `192.168.1.${index + 1}`,
+    status: index < 2 ? 'offline' : 'online',
+    location: `Zone ${index + 1}`,
+  }))
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: devices }))
+  await page.goto(frontendUrl)
+  await expect(page.locator('.summary-card--total strong')).toHaveText('12')
+  await expect(page.locator('.summary-card--online strong')).toHaveText('10')
+  await expect(page.locator('.summary-card--offline strong')).toHaveText('2')
+  await expect(page.locator('.summary-card--alerts strong')).toHaveText('2')
+
+  const search = page.getByRole('searchbox', { name: 'Search devices' })
+  await search.fill('zone 12')
+  await expect(page.getByRole('row').filter({ hasText: 'DEV-12' })).toBeVisible()
+  await expect(page.getByText('Showing 1-1 of 1 device', { exact: true })).toBeVisible()
+  await search.fill('not-a-device')
+  await expect(page.getByText('No devices match your search.')).toBeVisible()
+  await search.fill('')
+  await page.getByLabel('Rows per page').selectOption('5')
+  await expect(page.getByText('Showing 1-5 of 12 devices', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByText('Showing 6-10 of 12 devices', { exact: true })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'DEV-06' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sort by device name' }).click()
+  await expect(page.getByRole('row').nth(1)).toContainText('DEV-12')
+  await page.getByLabel('Rows per page').selectOption('25')
+  await page.getByRole('button', { name: 'Sort by IP address' }).click()
+  await expect(page.getByRole('row').nth(1)).toContainText('192.168.1.1')
+  await expect(page.getByRole('row').nth(2)).toContainText('192.168.1.2')
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled()
+
+  devices = devices.map((device, index) => index === 2 ? { ...device, status: 'offline' } : device)
+  await page.getByRole('button', { name: 'Refresh devices', exact: true }).click()
+  await expect(page.locator('.summary-card--offline strong')).toHaveText('3')
+  await expect(page.locator('.summary-card--online strong')).toHaveText('9')
+  await expect(page.locator('.alert-count')).toHaveText('3')
+})
+
+test('uses sidebar navigation, the banner registration popup, and the light/dark switch', async ({ page }) => {
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: [] }))
+  await page.route(`${frontendUrl}/api/alerts`, (route) => route.fulfill({ json: [] }))
+  await page.goto(frontendUrl)
+  await page.getByRole('button', { name: 'Open device registration', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Register a device' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('switch', { name: 'Dark mode' }).click()
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('switch', { name: 'Dark mode' }).click()
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', { name: 'View alerts', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Device alerts' })).toBeVisible()
+  await page.getByRole('button', { name: 'View devices', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Devices', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View devices', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([])
+})
+
+test('opens the SK profile and empty Team dropdown on mobile and desktop without changing device state', async ({ page }) => {
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: [] }))
+  const profile = page.getByRole('dialog', { name: 'CISCO', exact: true })
+  const toggle = page.getByRole('button', { name: 'Open profile', exact: true })
+
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 640 })
+    await page.goto(frontendUrl)
+    await expect(toggle).toHaveText('SK')
+    await expect(profile).not.toBeVisible()
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(profile).toBeVisible()
+    await expect(profile.getByText('Shiva Koppula', { exact: true })).toBeVisible()
+    await expect(profile.getByText('shkoppul@cisco.com', { exact: true })).toBeVisible()
+    await expect(profile.getByText('05', { exact: true })).toBeVisible()
+
+    for (const [name, url] of [
+      ['GitHub', 'https://github.com/Shivakoppula'],
+      ['LinkedIn', 'https://www.linkedin.com/in/shiva-koppula'],
+    ]) {
+      const link = profile.getByRole('link', { name: new RegExp(name) })
+      await expect(link).toHaveAttribute('href', url)
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+
+    const teamToggle = profile.locator('summary')
+    await expect(teamToggle).toContainText('Team')
+    await expect(profile.locator('.team-count')).toHaveText('0')
+    await expect(profile.locator('.team-count')).toHaveCSS('color', 'rgb(54, 89, 206)')
+    await expect(profile.getByText('No team members yet.')).not.toBeVisible()
+    await teamToggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(profile.getByText('No team members yet.')).toBeVisible()
+    const bounds = await profile.boundingBox()
+    if (!bounds) throw new Error('Profile popup must be visible')
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.y).toBeGreaterThanOrEqual(0)
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(640)
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width)
+
+    await page.keyboard.press('Escape')
+    await expect(profile).not.toBeVisible()
+    await expect(toggle).toBeFocused()
+    await toggle.click()
+    await page.getByText('Network Operations Center', { exact: true }).click()
+    await expect(profile).not.toBeVisible()
+    await page.getByRole('switch', { name: 'Dark mode' }).click()
+    await toggle.click()
+    await expect(profile).toBeVisible()
+    await expect(profile).toHaveCSS('background-color', await page.evaluate('getComputedStyle(document.querySelector(".topbar")).backgroundColor'))
+    await profile.getByRole('button', { name: 'Close profile' }).click()
+    await expect(profile).not.toBeVisible()
+    await expect(page.locator('.summary-card--total strong')).toHaveText('0')
+  }
+})
+
+test('adds and removes individual team members with a live count on phone and desktop', async ({ page }) => {
+  const apiWrites: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') {
+      apiWrites.push(request.url())
+    }
+  })
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: [] }))
+  const profile = page.getByRole('dialog', { name: 'CISCO', exact: true })
+  const memberDialog = page.getByRole('dialog', { name: 'Add team member', exact: true })
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 640 })
+    await page.goto(frontendUrl)
+    await page.getByRole('button', { name: 'Open profile', exact: true }).click()
+    await profile.locator('summary').click()
+    await expect(profile.locator('.team-count')).toHaveText('0')
+
+    for (const [email, role, count] of [
+      ['alex.dev@example.com', 'Frontend Developer', '1'],
+      ['alex.qa@example.com', 'QA Engineer', '2'],
+    ]) {
+      await profile.getByRole('button', { name: 'Add Member', exact: true }).click()
+      await expect(memberDialog).toBeVisible()
+      await memberDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('  Alex Taylor  ')
+      await memberDialog.getByRole('textbox', { name: 'Email', exact: true }).fill(email)
+      await memberDialog.getByRole('textbox', { name: 'Role', exact: true }).fill(`  ${role}  `)
+      const bounds = await memberDialog.boundingBox()
+      if (!bounds) throw new Error('Add member dialog must be visible')
+      expect(bounds.x).toBeGreaterThanOrEqual(0)
+      expect(bounds.y).toBeGreaterThanOrEqual(0)
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(640)
+      await memberDialog.getByRole('button', { name: 'Add', exact: true }).click()
+      await expect(memberDialog).not.toBeVisible()
+      await expect(profile).toBeVisible()
+      await expect(profile.locator('.team-count')).toHaveText(count)
+      const member = profile.getByRole('listitem').filter({ hasText: email })
+      await expect(member.getByText('Alex Taylor', { exact: true })).toBeVisible()
+      await expect(member.getByText(role, { exact: true })).toBeVisible()
+    }
+
+    await profile.getByRole('button', { name: 'Close profile' }).click()
+    await page.getByRole('button', { name: 'Open profile', exact: true }).click()
+    await expect(profile.locator('.team-count')).toHaveText('2')
+    await profile.getByRole('listitem').filter({ hasText: 'alex.dev@example.com' }).getByRole('button', { name: 'Remove Alex Taylor', exact: true }).click()
+    await expect(profile.locator('.team-count')).toHaveText('1')
+    await expect(profile.getByRole('listitem')).toHaveCount(1)
+    await expect(profile.getByRole('listitem')).toContainText('alex.qa@example.com')
+    await profile.getByRole('button', { name: 'Remove Alex Taylor', exact: true }).click()
+    await expect(profile.locator('.team-count')).toHaveText('0')
+    await expect(profile.getByRole('listitem')).toHaveCount(0)
+    await expect(profile.getByText('No team members yet.')).toBeVisible()
+    expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(width)
+    expect(await page.evaluate('Object.keys(localStorage)')).toEqual([])
+    expect(await page.evaluate('Object.keys(sessionStorage)')).toEqual([])
+  }
+  expect(apiWrites).toEqual([])
+})
+
+test('validates member fields, cancels without adding, and clears members on refresh', async ({ page }) => {
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: [] }))
+  await page.goto(frontendUrl)
+  const profile = page.getByRole('dialog', { name: 'CISCO', exact: true })
+  const memberDialog = page.getByRole('dialog', { name: 'Add team member', exact: true })
+  await page.getByRole('button', { name: 'Open profile', exact: true }).click()
+  await profile.locator('summary').click()
+  const addMember = profile.getByRole('button', { name: 'Add Member', exact: true })
+  await addMember.click()
+  await memberDialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(memberDialog).toBeVisible()
+  await expect(memberDialog.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
+
+  await memberDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('   ')
+  await memberDialog.getByRole('textbox', { name: 'Email', exact: true }).fill('sam@example.com')
+  await memberDialog.getByRole('textbox', { name: 'Role', exact: true }).fill('Engineer')
+  await memberDialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(memberDialog.getByRole('alert')).toHaveText('Name, email, and role cannot be blank.')
+  await memberDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Sam Example')
+  await memberDialog.getByRole('textbox', { name: 'Email', exact: true }).fill('not-an-email')
+  await memberDialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(memberDialog).toBeVisible()
+  await expect(memberDialog.getByRole('textbox', { name: 'Email', exact: true })).toBeFocused()
+  await memberDialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(memberDialog).not.toBeVisible()
+  await expect(addMember).toBeFocused()
+  await expect(profile.locator('.team-count')).toHaveText('0')
+
+  await addMember.click()
+  await page.keyboard.press('Escape')
+  await expect(memberDialog).not.toBeVisible()
+  await expect(profile).toBeVisible()
+  await expect(addMember).toBeFocused()
+  await expect(profile.locator('.team-count')).toHaveText('0')
+  await addMember.click()
+  await memberDialog.getByRole('textbox', { name: 'Email', exact: true }).fill('sam@example.com')
+  await memberDialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(profile.locator('.team-count')).toHaveText('1')
+  await addMember.click()
+  await expect(memberDialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('')
+  await expect(memberDialog.getByRole('textbox', { name: 'Email', exact: true })).toHaveValue('')
+  await expect(memberDialog.getByRole('textbox', { name: 'Role', exact: true })).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await page.getByRole('button', { name: 'Open profile', exact: true }).click()
+  await profile.locator('summary').click()
+  await expect(profile.locator('.team-count')).toHaveText('0')
+  await expect(profile.getByText('No team members yet.')).toBeVisible()
 })

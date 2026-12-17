@@ -42,9 +42,9 @@ def create_app(repository: DeviceRepository | None = None) -> FastAPI:
             "http://localhost:5173",
             "http://127.0.0.1:5173",
         ],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Content-Type"],
     )
 
     mysql_mode = repository_mode == "mysql" and repository is None

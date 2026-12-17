@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getAlerts, type Alert } from '../api/netpulse'
+import { Icon } from './Icon'
 
 export function AlertsPage() {
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -26,12 +27,13 @@ export function AlertsPage() {
   }, [])
 
   return (
-    <main className="content">
+    <section className="content" aria-label="Alert history">
       <section className="panel">
         <div className="panel-heading">
           <div>
             <p className="eyebrow">Monitoring</p>
             <h2>Device alerts</h2>
+            <p className="section-description">Recorded status transitions across your network</p>
           </div>
           <span className="count-pill">{alerts.length} total</span>
         </div>
@@ -48,7 +50,7 @@ export function AlertsPage() {
           <div className="alert-list">
             {alerts.map((alert, index) => (
               <article className="alert-item" key={`${alert.device_id}-${alert.timestamp}-${index}`}>
-                <span className="alert-icon" aria-hidden="true">!</span>
+                <span className="alert-icon"><Icon name="warning" /></span>
                 <div>
                   <p>{alert.message}</p>
                   <span className="table-subtext">
@@ -60,6 +62,6 @@ export function AlertsPage() {
           </div>
         )}
       </section>
-    </main>
+    </section>
   )
 }

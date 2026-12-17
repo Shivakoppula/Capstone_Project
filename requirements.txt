@@ -1,17 +1,18 @@
-fastapi>=0.110,<0.116
-uvicorn[standard]>=0.27,<1.0
-pydantic>=2.6,<3.0
-pytest>=8.0,<9.0
-httpx>=0.27,<0.29
-sqlalchemy>=2.0,<3.0
-greenlet>=3.0,<4.0
-pymysql>=1.1,<2.0
-pymongo>=4.6,<5.0
-alembic>=1.13,<2.0
-python-dotenv>=1.0,<2.0
-aiomysql
-aiosqlite
-cryptography
-pytest
-pytest-asyncio
-httpx
+# Backend and database packages
+fastapi==0.115.14
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+sqlalchemy==2.1.10
+greenlet==3.5.6
+pymysql==1.2.4
+pymongo==4.20.3
+alembic==1.20.1
+python-dotenv==1.2.4
+aiomysql==0.3.2
+aiosqlite==0.22.1
+cryptography==51.0.1
+
+# Test packages
+pytest==8.4.2
+pytest-asyncio==1.5.0
+httpx==0.28.1

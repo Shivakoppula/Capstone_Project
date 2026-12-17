@@ -48,25 +48,26 @@ export function DeviceForm({ submitting, onCreate }: DeviceFormProps) {
 
   return (
     <form className="device-form" onSubmit={handleSubmit}>
+      <p className="form-hint"><span className="required-marker" aria-hidden="true">*</span> Required fields</p>
       <div className="form-grid">
         <label>
-          Device ID
+          <span>Device ID <span className="required-marker" aria-hidden="true">*</span></span>
           <input name="device_id" maxLength={64} placeholder="RTR-101" required />
         </label>
         <label>
-          Device name
+          <span>Device name <span className="required-marker" aria-hidden="true">*</span></span>
           <input name="name" maxLength={255} placeholder="Branch Router" required />
         </label>
         <label>
-          Type
-          <select name="device_type" defaultValue="router">
+          <span>Type <span className="required-marker" aria-hidden="true">*</span></span>
+          <select name="device_type" defaultValue="router" required>
             <option value="router">Router</option>
             <option value="switch">Switch</option>
             <option value="server">Server</option>
           </select>
         </label>
         <label>
-          IPv4 address
+          <span>IPv4 address <span className="required-marker" aria-hidden="true">*</span></span>
           <input
             name="ip_address"
             inputMode="decimal"
@@ -75,7 +76,7 @@ export function DeviceForm({ submitting, onCreate }: DeviceFormProps) {
           />
         </label>
         <label className="form-grid__wide">
-          Location <span className="muted">(optional)</span>
+          <span>Location <span className="muted">(optional)</span></span>
           <input name="location" maxLength={255} placeholder="Building A" />
         </label>
       </div>
