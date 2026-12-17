@@ -28,9 +28,9 @@ export function SignInPage({ onSignIn, initialError }: { onSignIn: (user: Sessio
     <main className="app-shell sign-in-shell">
       <section className="sign-in-card" aria-labelledby="sign-in-heading">
         <span className="brand-mark" aria-hidden="true">N</span>
-        <p className="eyebrow">NetPulse</p>
+        <p className="eyebrow">Cisco</p>
         <h1 id="sign-in-heading">Sign in</h1>
-        <p className="section-description">Use an account created by your administrator.</p>
+        {/* <p className="section-description">Use an account created by your administrator.</p> */}
         <form className="member-form" onSubmit={(event) => void handleSubmit(event)}>
           <div className="form-grid">
             <label>Username<input name="username" autoComplete="username" maxLength={64} required disabled={submitting} /></label>
