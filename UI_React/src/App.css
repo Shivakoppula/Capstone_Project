@@ -1,4 +1,11 @@
 #root { min-height: 100vh; }
+.app-shell.sign-in-shell { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; }
+.sign-in-card { width: min(390px, 100%); padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 40px #15233f15; }
+.sign-in-card .brand-mark { margin-bottom: 20px; background: var(--primary); color: #fff; }
+.sign-in-card h1 { margin: 0; font-size: 26px; }
+.sign-in-card .form-grid { margin-top: 24px; }
+.profile-session { margin: 16px 0 10px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.profile-sign-out { width: 100%; }
 
 .app-shell {
   --ink: #1b2540;

@@ -3,6 +3,7 @@ import { updateDeviceStatus, type Device, type DeviceStatus } from '../api/netpu
 import { Icon } from './Icon'
 
 interface DevicesPageProps {
+  canManage: boolean
   devices: Device[]
   loading: boolean
   loadError: string
@@ -14,7 +15,7 @@ interface DevicesPageProps {
 
 type SortKey = 'name' | 'ip_address' | 'location'
 
-export function DevicesPage({ devices, loading, loadError, refreshing, onRegister, onRefresh, onDevicesChange }: DevicesPageProps) {
+export function DevicesPage({ canManage, devices, loading, loadError, refreshing, onRegister, onRefresh, onDevicesChange }: DevicesPageProps) {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [pageSize, setPageSize] = useState(10)
@@ -76,7 +77,7 @@ export function DevicesPage({ devices, loading, loadError, refreshing, onRegiste
             }}>
               <Icon name="refresh" className={refreshing ? 'is-spinning' : ''} />
             </button>
-            <button className="button button--primary registration-trigger" type="button" aria-haspopup="dialog" aria-controls="device-registration" onClick={onRegister}>
+            <button className="button button--primary registration-trigger" type="button" disabled={!canManage} aria-haspopup="dialog" aria-controls="device-registration" onClick={onRegister}>
               <Icon name="plus" /> Register device
             </button>
           </div>
@@ -119,7 +120,7 @@ export function DevicesPage({ devices, loading, loadError, refreshing, onRegiste
                     <td data-label="Location"><span className="cell-with-icon"><Icon name="pin" />{device.location || 'Not specified'}</span></td>
                     <td data-label="Status"><span className={`status-pill status-pill--${device.status}`}>{device.status}</span></td>
                     <td className="table-action">
-                      <button className="button button--small" type="button" onClick={() => void handleStatusChange(device.device_id, device.status === 'online' ? 'offline' : 'online')}>
+                      <button className="button button--small" type="button" disabled={!canManage} onClick={() => void handleStatusChange(device.device_id, device.status === 'online' ? 'offline' : 'online')}>
                         Set {device.status === 'online' ? 'offline' : 'online'}
                       </button>
                     </td>

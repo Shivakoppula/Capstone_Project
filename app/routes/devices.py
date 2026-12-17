@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.auth import require_operator, require_user
 from app.db.session import get_db
 from app.models import AlertResponse, DeviceCreate, DeviceResponse, StatusUpdate
 from app.services.device_service import (
@@ -9,7 +10,7 @@ from app.services.device_service import (
     DeviceService,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_user)])
 
 
 def get_device_service(request: Request, db: Session = Depends(get_db)) -> DeviceService:
@@ -25,6 +26,7 @@ def get_device_service(request: Request, db: Session = Depends(get_db)) -> Devic
     response_model=DeviceResponse,
     status_code=status.HTTP_201_CREATED,
     responses={409: {"description": "A device with this ID already exists."}},
+    dependencies=[Depends(require_operator)],
 )
 def register_device(
     device: DeviceCreate,
@@ -62,6 +64,7 @@ def get_device(
     "/devices/{device_id}/status",
     response_model=DeviceResponse,
     responses={404: {"description": "The requested device was not found."}},
+    dependencies=[Depends(require_operator)],
 )
 def update_device_status(
     device_id: str,

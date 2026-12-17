@@ -15,51 +15,100 @@ spec:
       labels:
         app: netpulse-backend
     spec:
+      serviceAccountName: netpulse-runtime
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
-        - name: wait-for-mysql
+        - name: migrate
           image: netpulse-backend:v1
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
           command: ["python", "-c"]
           args:
             - |
               import os
               import time
-              import pymysql
+              import subprocess
+              from sqlalchemy import create_engine
+              from sqlalchemy.exc import OperationalError
 
+              engine = create_engine(os.environ["DATABASE_URL"], connect_args={"connect_timeout": 3})
               deadline = time.monotonic() + 180
               while True:
                   try:
-                      connection = pymysql.connect(
-                          host="netpulse-mysql",
-                          user=os.environ["MYSQL_USER"],
-                          password=os.environ["MYSQL_PASSWORD"],
-                          database=os.environ["MYSQL_DATABASE"],
-                          connect_timeout=3,
-                      )
-                      connection.close()
+                      with engine.connect():
+                          pass
                       break
-                  except pymysql.MySQLError:
+                  except OperationalError:
                       if time.monotonic() >= deadline:
                           raise
                       time.sleep(2)
-          envFrom:
-            - secretRef:
-                name: netpulse-secret
+              engine.dispose()
+              subprocess.run(["alembic", "upgrade", "head"], check=True)
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: netpulse-secret
+                  key: DATABASE_URL
+          volumeMounts:
+            - name: backend-tmp
+              mountPath: /tmp
       containers:
         - name: backend
           image: netpulse-backend:v1
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
           ports:
             - containerPort: 8000
-          command:
-            - sh
-            - -c
-            - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
           envFrom:
             - configMapRef:
                 name: netpulse-config
-            - secretRef:
-                name: netpulse-secret
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: netpulse-secret
+                  key: DATABASE_URL
+          volumeMounts:
+            - name: auth-data
+              mountPath: /var/lib/netpulse
+            - name: backend-tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 3
+            failureThreshold: 20
           readinessProbe:
             httpGet:
               path: /health
@@ -72,6 +121,25 @@ spec:
               port: 8000
             initialDelaySeconds: 15
             periodSeconds: 20
+      volumes:
+        - name: auth-data
+          persistentVolumeClaim:
+            claimName: auth-pvc
+        - name: backend-tmp
+          emptyDir:
+            sizeLimit: 32Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: auth-pvc
+  namespace: netpulse
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
 ---
 apiVersion: v1
 kind: Service

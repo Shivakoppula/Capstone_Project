@@ -1,4 +1,5 @@
 import os
+import secrets
 
 import pytest
 import pytest_asyncio
@@ -7,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from fastapi_sqlalchemy_lab import AlertEvent, Base, app, get_db
+from app.auth import AuthSettings, AuthStore
 
 
 TEST_DB_URL = os.getenv("TEST_DATABASE_URL", "sqlite+aiosqlite:///./test_netpulse.db")
@@ -33,15 +35,34 @@ async def test_session():
 
 
 @pytest_asyncio.fixture
-async def client(test_session: AsyncSession):
+async def client(test_session: AsyncSession, tmp_path):
     async def override_get_db():
         yield test_session
 
     app.dependency_overrides[get_db] = override_get_db
+    previous_store = app.state.auth_store
+    store = AuthStore(AuthSettings(tmp_path / "auth.sqlite3", frozenset({"http://testserver"}), False))
+    store.initialize()
+    password = secrets.token_urlsafe(24)
+    store.create_user("lab-operator", password, "operator")
+    app.state.auth_store = store
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
-        yield ac
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://testserver", headers={"Origin": "http://testserver"}) as ac:
+            response = await ac.post("/auth/login", json={"username": "lab-operator", "password": password})
+            assert response.status_code == 200
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.state.auth_store = previous_store
+
+
+@pytest.mark.asyncio
+async def test_lab_rejects_anonymous_device_access(client: AsyncClient):
+    client.cookies.clear()
+    assert (await client.get("/devices")).status_code == 401
+    assert (await client.post("/devices", json={})).status_code == 401
+    assert (await client.patch("/devices/1/status?new_status=OFFLINE")).status_code == 401
 
 
 @pytest.mark.asyncio

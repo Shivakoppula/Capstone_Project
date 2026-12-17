@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Icon } from './Icon'
+import type { SessionUser } from '../api/auth'
 
 interface TeamMember {
   id: number
@@ -8,11 +9,25 @@ interface TeamMember {
   role: string
 }
 
-export function ProfileMenu() {
+export function ProfileMenu({ user, onSignOut }: { user: SessionUser; onSignOut: () => Promise<void> }) {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([])
   const [formError, setFormError] = useState('')
   const memberDialog = useRef<HTMLDialogElement>(null)
   const nextMemberId = useRef(0)
+  const [signOutError, setSignOutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
+
+  async function handleSignOut() {
+    setSignOutError('')
+    setSigningOut(true)
+    try {
+      await onSignOut()
+    } catch (cause) {
+      setSignOutError(cause instanceof Error ? cause.message : 'Could not sign out.')
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   function handleAddMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -97,6 +112,9 @@ export function ProfileMenu() {
           )}
           {/* <p className="team-note">Members are kept until this page is refreshed.</p> */}
         </details>
+        <p className="profile-session">Signed in as {user.username} ({user.role})</p>
+        {signOutError && <p className="form-error" role="alert">{signOutError}</p>}
+        <button className="button profile-sign-out" type="button" disabled={signingOut} onClick={() => void handleSignOut()}>{signingOut ? 'Signing out...' : 'Sign out'}</button>
         <dialog ref={memberDialog} id="add-team-member" className="registration-dialog member-dialog" aria-labelledby="add-member-heading">
           <div className="panel-heading registration-heading">
             <h2 id="add-member-heading">Add Team Member</h2>

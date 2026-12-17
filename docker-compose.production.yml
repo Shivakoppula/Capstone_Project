@@ -1,0 +1,13 @@
+services:
+  migrate:
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Supply the migration database configuration securely}
+  netpulse-backend:
+    environment:
+      NETPULSE_ENV: production
+      NETPULSE_ALLOWED_ORIGINS: ${NETPULSE_ALLOWED_ORIGINS:?Set the exact HTTPS dashboard origin}
+    restart: unless-stopped
+  mysql:
+    restart: unless-stopped
+  frontend:
+    restart: unless-stopped

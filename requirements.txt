@@ -1,18 +1,84 @@
-# Backend and database packages
+# NetPulse - root Python requirements and full-stack version inventory
+# Install Python packages from the project root:
+#   python -m pip install -r requirements.txt
+# Install frontend packages separately using the existing npm lockfile:
+#   npm --prefix UI_React ci
+# Only uncommented package lines are installed by pip.
+
+# ---------------------------------------------------------------------------
+# Python: backend API and shared configuration
+# ---------------------------------------------------------------------------
 fastapi==0.115.14
-uvicorn[standard]==0.58.0
 pydantic==2.14.4
-sqlalchemy==2.1.10
-greenlet==3.5.6
-pymysql==1.2.4
-pymongo==4.20.3
-alembic==1.20.1
 python-dotenv==1.2.4
+starlette==0.46.2
+uvicorn[standard]==0.58.0
+
+# ---------------------------------------------------------------------------
+# Python: SQL ORM, async SQLAlchemy support, and database migrations
+# ---------------------------------------------------------------------------
+alembic==1.20.1
+greenlet==3.5.6
+sqlalchemy==2.1.10
+
+# ---------------------------------------------------------------------------
+# Python: database drivers and MySQL authentication support
+# ---------------------------------------------------------------------------
 aiomysql==0.3.2
 aiosqlite==0.22.1
 cryptography==51.0.1
+pymongo==4.20.3
+pymysql==1.2.4
 
-# Test packages
+# ---------------------------------------------------------------------------
+# Python: backend and SQLAlchemy lab tests
+# ---------------------------------------------------------------------------
+httpx==0.28.1
 pytest==8.4.2
 pytest-asyncio==1.5.0
-httpx==0.28.1
+
+# ---------------------------------------------------------------------------
+# Frontend: exact direct npm versions from UI_React/package-lock.json
+# Documentation only; npm, not pip, installs these packages.
+# ---------------------------------------------------------------------------
+# Runtime:
+#   react==19.3.1
+#   react-dom==19.3.1
+# Development, build, and browser tests:
+#   @playwright/test==1.65.1
+#   @types/node==26.6.11
+#   @types/react==19.3.3
+#   @types/react-dom==19.3.0
+#   @vitejs/plugin-react==6.3.0
+#   oxlint==1.95.0
+#   typescript==7.0.2
+#   vite==8.4.0
+# The npm lockfile also records transitive packages. Playwright manages its
+# browser binaries; install them separately with npx playwright install chromium.
+
+# ---------------------------------------------------------------------------
+# Runtimes, database servers, and containers (not Python packages)
+# Image versions come from the Dockerfiles and deployment manifests.
+# Local tool versions were verified on 2026-12-17; they are not minimums.
+# ---------------------------------------------------------------------------
+# Python: 3.12-slim backend image; 3.13.15 verified local virtual environment.
+# Node.js: 22-alpine build image; 26.13.0 verified local runtime.
+# Vite-supported Node.js versions: ^20.19.0 || >=22.12.0.
+# npm: 11.20.0 verified locally; the build image supplies its own npm.
+# Nginx: 1.27-alpine frontend runtime image.
+# MySQL: 8.4 server image.
+# MongoDB: optional external server; its version is not pinned in this project.
+# SQLite: bundled with Python; no separate server or sqlite3 pip package.
+# Container base/server images are digest-pinned in their deployment files.
+
+# ---------------------------------------------------------------------------
+# Docker, Kubernetes, and Minikube tools (install outside pip)
+# ---------------------------------------------------------------------------
+# Docker CLI and engine: 29.10.1 verified locally.
+# Docker Compose plugin: 5.8.1 verified locally.
+# kubectl client: 1.36.1 verified locally.
+# Kustomize: 5.8.1 bundled with the verified kubectl client.
+# Minikube: 1.39.0 verified locally.
+# Kubernetes server: not pinned in this project; match kubectl to the cluster.
+# Docker Desktop/WSL and cluster networking are host prerequisites, not pip
+# dependencies. Local tool versions do not pin or upgrade a deployed cluster.

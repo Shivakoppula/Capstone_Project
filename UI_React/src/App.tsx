@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { createDevice, getDevices, type Device, type NewDevice } from './api/netpulse'
+import { getSession, signOut, type SessionUser } from './api/auth'
+import { AuthenticationError } from './api/client'
 import { AlertsPage } from './components/AlertsPage'
 import { DeviceForm } from './components/DeviceForm'
 import { DevicesPage } from './components/DevicesPage'
 import { HealthBadge } from './components/HealthBadge'
 import { Icon } from './components/Icon'
 import { ProfileMenu } from './components/ProfileMenu'
+import { SignInPage } from './components/SignInPage'
 import './App.css'
 
 type Section = 'overview' | 'devices' | 'alerts'
 
-function App() {
+function Dashboard({ user, onSignOut }: { user: SessionUser; onSignOut: () => Promise<void> }) {
   const [section, setSection] = useState<Section>('overview')
   const [darkMode, setDarkMode] = useState(false)
   const [devices, setDevices] = useState<Device[]>([])
@@ -21,6 +24,7 @@ function App() {
   const [submitting, setSubmitting] = useState(false)
   const registrationDialog = useRef<HTMLDialogElement>(null)
   const page = section === 'alerts' ? 'alerts' : 'devices'
+  const canManage = user.role === 'operator'
 
   useEffect(() => {
     let active = true
@@ -108,7 +112,7 @@ function App() {
               <Icon name="bell" />
               {!countUnavailable && offlineCount > 0 && <span className="notification-dot" aria-hidden="true" />}
             </button>
-            <ProfileMenu />
+            <ProfileMenu user={user} onSignOut={onSignOut} />
           </div>
         </header>
 
@@ -118,7 +122,7 @@ function App() {
               <p className="eyebrow">Network operations center</p>
               <h1>Device Monitoring</h1>
               <p className="hero-copy">Keep your infrastructure in view. Register devices, track status, and respond to outages from one place.</p>
-              <button className="button button--primary hero-register" type="button" aria-label="Open device registration" aria-haspopup="dialog" aria-controls="device-registration" onClick={openRegistration}>
+              <button className="button button--primary hero-register" type="button" disabled={!canManage} aria-label="Open device registration" aria-haspopup="dialog" aria-controls="device-registration" onClick={openRegistration}>
                 <Icon name="plus" /> Register a Device
               </button>
             </div>
@@ -165,6 +169,7 @@ function App() {
 
           {page === 'devices' ? (
             <DevicesPage
+              canManage={canManage}
               devices={devices}
               loading={devicesLoading}
               loadError={devicesError}
@@ -198,6 +203,39 @@ function App() {
       </dialog>
     </div>
   )
+}
+
+function App() {
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    const expireSession = () => setUser(null)
+    window.addEventListener('netpulse-session-expired', expireSession)
+    getSession().then((session) => {
+      if (active) setUser(session)
+    }).catch((cause: unknown) => {
+      if (active && !(cause instanceof AuthenticationError)) {
+        setError(cause instanceof Error ? cause.message : 'Could not check your session.')
+      }
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => {
+      active = false
+      window.removeEventListener('netpulse-session-expired', expireSession)
+    }
+  }, [])
+
+  if (loading) return <main className="app-shell sign-in-shell"><p role="status">Checking your session...</p></main>
+  if (!user) return <SignInPage onSignIn={(session) => { setError(''); setUser(session) }} initialError={error} />
+
+  return <Dashboard user={user} onSignOut={async () => {
+    await signOut()
+    setUser(null)
+  }} />
 }
 
 export default App

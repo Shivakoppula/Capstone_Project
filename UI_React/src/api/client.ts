@@ -1,5 +1,7 @@
 const API_BASE_PATH = '/api'
 
+export class AuthenticationError extends Error {}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -12,7 +14,7 @@ export async function apiRequest<T>(
   const response = await fetch(`${API_BASE_PATH}${path}`, {
     ...options,
     headers,
-    credentials: 'omit',
+    credentials: 'same-origin',
   })
 
   if (!response.ok) {
@@ -30,6 +32,12 @@ export async function apiRequest<T>(
       }
     } catch {
       // Use response text when the server does not return JSON.
+    }
+    if (response.status === 401) {
+      if (path !== '/auth/login') {
+        window.dispatchEvent(new Event('netpulse-session-expired'))
+      }
+      throw new AuthenticationError(message)
     }
     throw new Error(message)
   }

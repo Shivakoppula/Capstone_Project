@@ -15,7 +15,7 @@ flowchart TD
     F --> G{Incoming API request}
 
     G -->|GET /| H[Return application overview]
-    G -->|GET /docs| I[Open Swagger documentation]
+    G -->|POST /auth/login| I[Create a server-managed session]
 
     G -->|POST /devices| J[Validate JSON payload]
     J --> K[Open database session]
@@ -47,47 +47,50 @@ When the server starts, FastAPI creates the application lifecycle, initializes t
 
 A device creation request inserts the device and an initial `INFO` alert in one transaction. A status request updates the device and adds a `WARNING` alert. A device-list request loads related alerts together with the devices and returns JSON.
 
+Device routes require sign-in using the shared NetPulse account/session
+module. Writes require an operator and an allowed Origin; viewers may list
+devices. Public Swagger/schema endpoints are disabled. The lab remains an
+alternative application and is not included in the main container image.
+
 ## Run with isolated SQLite
 
-```bash
-cd /home/shkoppul615/Desktop/Phase\ 4/Capstone_Project/Fast_API_SQL_Alchemy
-../.venv/bin/python -m pip install -r requirements.txt
-../.venv/bin/python -m uvicorn fastapi_sqlalchemy_lab:app --reload
+Run from the project root so the shared application package can be imported.
+Use an isolated lab database configuration, not the main application's
+database, and create an account interactively:
+
+```powershell
+python -m app.auth create-user
+python -m uvicorn Fast_API_SQL_Alchemy.fastapi_sqlalchemy_lab:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs`.
+Use an authenticated same-origin client. Sign-in sets an HttpOnly session;
+do not put account values or tokens into this document or source code.
 
 ## Run tests
 
-```bash
-cd /home/shkoppul615/Desktop/Phase\ 4/Capstone_Project/Fast_API_SQL_Alchemy
-../.venv/bin/python -m pytest test_fastapi_sqlalchemy.py -v
+```powershell
+python -m pytest .\Fast_API_SQL_Alchemy\test_fastapi_sqlalchemy.py -v
 ```
 
 Tests use `test_netpulse.db` unless `TEST_DATABASE_URL` is set.
 
 ## Run with another SQL database
 
-```bash
-docker compose up -d mysql
-../.venv/bin/python -m uvicorn fastapi_sqlalchemy_lab:app --reload
+```powershell
+python -m uvicorn Fast_API_SQL_Alchemy.fastapi_sqlalchemy_lab:app --reload
 ```
 
 Configure the database through the local environment and restart the server. The application creates its required tables automatically at startup.
 
 ## API exercises
 
-```bash
-curl -X POST http://127.0.0.1:8000/devices \
-  -H "Content-Type: application/json" \
-  -d '{"hostname":"edge-sw-01","ip_address":"192.168.10.1"}'
-
-curl -X PATCH "http://127.0.0.1:8000/devices/1/status?new_status=MAINTENANCE"
-curl http://127.0.0.1:8000/devices
-```
+Sign in through `/auth/login` using an allowed Origin and keep the returned
+cookie in a private client session. Then exercise device registration,
+listing, and status updates through the authenticated client. Never paste
+session cookies into shared commands or documentation.
 
 For live database testing, provide the test database URL through the local environment and run:
 
-```bash
-../.venv/bin/python -m pytest test_fastapi_sqlalchemy.py -v
+```powershell
+python -m pytest .\Fast_API_SQL_Alchemy\test_fastapi_sqlalchemy.py -v
 ```

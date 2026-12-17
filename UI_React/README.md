@@ -4,8 +4,24 @@ The dashboard is a React, TypeScript, and Vite frontend for the NetPulse
 FastAPI application. It displays device inventory and alerts, registers
 devices, updates device status, and shows API health.
 
+## Dependencies
+
+The root [requirements.txt](../requirements.txt) lists the full-stack version
+inventory. Frontend packages are installed with npm, not pip:
+[package.json](package.json) declares them and
+[package-lock.json](package-lock.json) locks their exact resolved versions.
+Keep both npm files; use `npm ci` to install the locked dependency tree.
+
 ## Dashboard behavior
 
+- Sign in using an administrator-created account. Operators can register
+  devices and change status; viewers have read-only device access. These
+  permissions are also enforced by the API, not just disabled UI controls.
+- The profile popup shows the current sign-in account and a **Sign out**
+  button. Expired/revoked sessions return the dashboard to sign-in.
+  Authentication uses a server-managed HttpOnly cookie; no API keys or
+  session tokens are placed in browser storage or exposed to JavaScript.
+  Production configuration requires HTTPS.
 - The dashboard uses a dark navigation sidebar, a network overview banner,
   live inventory summary cards, and responsive device and alert panels.
 - Sidebar links and dashboard tabs open the existing device and alert views.
@@ -18,6 +34,7 @@ devices, updates device status, and shows API health.
   immediately. Closing the form or pressing Escape does not add a member.
   Members are held only in page memory and are cleared on refresh; no
   team-management API or browser storage is used.
+  Team labels do not create sign-in accounts or grant permissions.
 - Choose **Register device** to open the registration popup. **Close** or
   Escape dismisses it without discarding entered values. Successful
   registration closes the popup and clears its fields. The banner's
@@ -42,13 +59,15 @@ Set `API_PROXY_TARGET` in `UI_React/.env` to the FastAPI backend origin, then
 run:
 
 ```powershell
-npm install
+npm ci
 npm run dev
 ```
 
 The browser calls the same-origin `/api` path. Vite forwards those requests to
 the configured backend origin and removes the `/api` prefix. The Vite setting
 is used by the development server for request forwarding.
+Create a backend sign-in account using the interactive instructions in the
+project README before opening the dashboard.
 
 ## Checks
 

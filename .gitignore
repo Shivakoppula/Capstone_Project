@@ -1,4 +1,7 @@
 .venv/
+.netpulse/
+*.sqlite3
+*.sqlite3-*
 venv/
 docker-wheelhouse/
 __pycache__/

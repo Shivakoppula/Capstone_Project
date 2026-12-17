@@ -84,10 +84,9 @@ def test_repeated_offline_update_does_not_create_another_alert(
     assert len(service.list_alerts()) == 1
 
 
-def test_api_endpoints_and_transition_workflow() -> None:
-    with TestClient(create_app()) as client:
-        schema = client.get("/openapi.json").json()
-        assert sum(len(operations) for operations in schema["paths"].values()) == 6
+def test_api_endpoints_and_transition_workflow(authenticated_client) -> None:
+    with authenticated_client(create_app()) as client:
+        assert client.get("/openapi.json").status_code == 404
         assert client.get("/health").json() == {"status": "ok"}
 
         payload = {
@@ -115,8 +114,8 @@ def test_api_endpoints_and_transition_workflow() -> None:
         assert alerts[0]["device_id"] == "RTR-101"
 
 
-def test_api_rejects_invalid_ipv4_address() -> None:
-    with TestClient(create_app()) as client:
+def test_api_rejects_invalid_ipv4_address(authenticated_client) -> None:
+    with authenticated_client(create_app()) as client:
         response = client.post(
             "/devices",
             json={
@@ -131,7 +130,7 @@ def test_api_rejects_invalid_ipv4_address() -> None:
     assert response.status_code == 422
 
 
-def test_frontend_origin_is_allowed_by_cors() -> None:
+def test_browser_access_uses_same_origin_proxy_without_cors(auth_store) -> None:
     with TestClient(create_app()) as client:
         response = client.options(
             "/devices",
@@ -142,13 +141,11 @@ def test_frontend_origin_is_allowed_by_cors() -> None:
             },
         )
 
-    assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
-    assert response.headers.get("access-control-allow-credentials") != "true"
-    assert "content-type" in response.headers["access-control-allow-headers"].lower()
+    assert response.status_code == 405
+    assert "access-control-allow-origin" not in response.headers
 
 
-def test_cors_does_not_allow_authorization_header() -> None:
+def test_cors_does_not_allow_authorization_header(auth_store) -> None:
     with TestClient(create_app()) as client:
         response = client.options(
             "/devices",
@@ -159,7 +156,8 @@ def test_cors_does_not_allow_authorization_header() -> None:
             },
         )
 
-    assert response.status_code == 400
+    assert response.status_code == 405
+    assert "access-control-allow-origin" not in response.headers
 
 
 @pytest.fixture

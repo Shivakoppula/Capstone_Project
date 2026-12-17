@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: netpulse-production
+resources:
+  - ../../k8s
+  - ingress.yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: netpulse-config
+    patch: |-
+      - op: replace
+        path: /data/NETPULSE_ENV
+        value: production
+      - op: replace
+        path: /data/NETPULSE_ALLOWED_ORIGINS
+        value: https://netpulse.example.invalid
+  - target:
+      kind: Deployment
+      name: netpulse-backend
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/initContainers/0/env/0/valueFrom/secretKeyRef/key
+        value: MIGRATION_DATABASE_URL

@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, selectinload
 
+from app.auth import AuthSettings, AuthStore, require_operator, require_user, router as auth_router
 
 # Database setup: async SQLite is the zero-setup default; MySQL uses async aiomysql.
 DATABASE_URL = os.getenv(
@@ -92,13 +93,19 @@ class DeviceRead(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.auth_store.initialize()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
 
 
-app = FastAPI(title="NetPulse FastAPI + SQLAlchemy Lab", lifespan=lifespan)
+app = FastAPI(
+    title="NetPulse FastAPI + SQLAlchemy Lab", lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
+)
+app.state.auth_store = AuthStore(AuthSettings.from_env())
+app.include_router(auth_router)
 
 
 async def get_db():
@@ -119,12 +126,11 @@ DBSession = Annotated[AsyncSession, Depends(get_db)]
 async def root():
     return {
         "message": "NetPulse FastAPI + SQLAlchemy Lab",
-        "docs": "/docs",
         "devices": "/devices",
     }
 
 
-@app.post("/devices", response_model=DeviceRead, status_code=status.HTTP_201_CREATED)
+@app.post("/devices", response_model=DeviceRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_operator)])
 async def onboard_device(payload: DeviceCreate, db: DBSession):
     try:
         async with db.begin():
@@ -154,7 +160,7 @@ async def onboard_device(payload: DeviceCreate, db: DBSession):
         )
 
 
-@app.get("/devices", response_model=list[DeviceRead])
+@app.get("/devices", response_model=list[DeviceRead], dependencies=[Depends(require_user)])
 async def list_devices(db: DBSession):
     stmt = (
         select(DeviceNode)
@@ -166,7 +172,7 @@ async def list_devices(db: DBSession):
     return devices
 
 
-@app.patch("/devices/{device_id}/status", response_model=DeviceRead)
+@app.patch("/devices/{device_id}/status", response_model=DeviceRead, dependencies=[Depends(require_operator)])
 async def update_device_status(device_id: int, new_status: str, db: DBSession):
     async with db.begin():
         stmt = (

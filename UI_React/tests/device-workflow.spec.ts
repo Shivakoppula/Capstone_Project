@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -18,6 +19,8 @@ let dbPath: string
 let tempDir: string
 let api: ChildProcess | undefined
 let vite: ChildProcess | undefined
+const testUsername = 'browser-operator'
+const testPassword = randomBytes(24).toString('base64url')
 
 async function availablePort(): Promise<number> {
   const server = createServer()
@@ -89,6 +92,12 @@ function databaseEnv(): NodeJS.ProcessEnv {
   return {
     NETPULSE_REPOSITORY: 'mysql',
     DATABASE_URL: `sqlite+pysqlite:///${dbPath}`,
+    PYTHON_DOTENV_DISABLED: '1',
+    NETPULSE_ENV: 'development',
+    NETPULSE_AUTH_DB: path.join(tempDir, 'auth.sqlite3'),
+    NETPULSE_ALLOWED_ORIGINS: frontendUrl,
+    NETPULSE_TEST_USERNAME: testUsername,
+    NETPULSE_TEST_PASSWORD: testPassword,
   }
 }
 
@@ -128,7 +137,17 @@ test.beforeAll(async () => {
   try {
     execFileSync(python, [
       '-c',
-      'from app.db.session import Base, engine; import app.db.models; Base.metadata.create_all(engine)',
+      [
+        'import os',
+        'from app.db.session import Base, engine',
+        'import app.db.models',
+        'from app.auth import AuthSettings, AuthStore',
+        'Base.metadata.create_all(engine)',
+        'store = AuthStore(AuthSettings.from_env())',
+        'store.initialize()',
+        'store.create_user(os.environ["NETPULSE_TEST_USERNAME"], os.environ["NETPULSE_TEST_PASSWORD"], "operator")',
+        'store.create_user("browser-viewer", os.environ["NETPULSE_TEST_PASSWORD"], "viewer")',
+      ].join('\n'),
     ], { cwd: projectDir, env: { ...process.env, ...databaseEnv() }, stdio: 'pipe' })
     api = await startApi()
     vite = startProcess(process.execPath, [
@@ -158,27 +177,31 @@ test.afterAll(async () => {
   }
 })
 
-test('does not store or send browser credentials with API requests', async ({ page }) => {
-  await page.context().addCookies([
-    { name: 'session', value: 'test-value', url: frontendUrl },
-  ])
-  let deviceRequestHeaders: Record<string, string> | undefined
-  page.on('request', (request) => {
-    if (
-      request.url() === `${frontendUrl}/api/devices` &&
-      request.method() === 'GET'
-    ) {
-      deviceRequestHeaders = request.headers()
-    }
+test.beforeEach(async ({ page }) => {
+  const response = await page.request.post(`${frontendUrl}/api/auth/login`, {
+    headers: { Origin: frontendUrl },
+    data: { username: testUsername, password: testPassword },
   })
+  expect(response.status()).toBe(200)
+})
+
+test('uses an HttpOnly session without API keys or JavaScript-readable tokens', async ({ page }) => {
+  const deviceRequest = page.waitForRequest((request) =>
+    request.url() === `${frontendUrl}/api/devices` && request.method() === 'GET',
+  )
 
   await page.goto(frontendUrl)
   await expect(page.getByRole('status')).toHaveText('API connected')
-  expect(deviceRequestHeaders).toBeDefined()
-  expect(deviceRequestHeaders).not.toHaveProperty('cookie')
+  const deviceRequestHeaders = await (await deviceRequest).allHeaders()
+  expect(deviceRequestHeaders.cookie).toContain('netpulse_session=')
+  const sessionCookie = (await page.context().cookies()).find((cookie) => cookie.name === 'netpulse_session')
+  expect(sessionCookie?.httpOnly).toBe(true)
+  expect(sessionCookie?.sameSite).toBe('Strict')
   expect(deviceRequestHeaders).not.toHaveProperty('authorization')
   expect(deviceRequestHeaders).not.toHaveProperty('x-api-key')
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([])
+  expect(await page.evaluate('Object.keys(sessionStorage)')).toEqual([])
+  expect(await page.evaluate('document.cookie')).not.toContain('netpulse_session')
 })
 
 test('rejects missing, blank, and invalid IPv4 input without writing to the database', async ({ page }) => {
@@ -527,7 +550,7 @@ test('adds and removes individual team members with a live count on phone and de
   })
   await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: [] }))
   const profile = page.getByRole('dialog', { name: 'CISCO', exact: true })
-  const memberDialog = page.getByRole('dialog', { name: 'Add team member', exact: true })
+  const memberDialog = page.getByRole('dialog', { name: 'Add Team Member', exact: true })
 
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 640 })
@@ -582,7 +605,7 @@ test('validates member fields, cancels without adding, and clears members on ref
   await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({ json: [] }))
   await page.goto(frontendUrl)
   const profile = page.getByRole('dialog', { name: 'CISCO', exact: true })
-  const memberDialog = page.getByRole('dialog', { name: 'Add team member', exact: true })
+  const memberDialog = page.getByRole('dialog', { name: 'Add Team Member', exact: true })
   await page.getByRole('button', { name: 'Open profile', exact: true }).click()
   await profile.locator('summary').click()
   const addMember = profile.getByRole('button', { name: 'Add Member', exact: true })
@@ -626,4 +649,43 @@ test('validates member fields, cancels without adding, and clears members on ref
   await profile.locator('summary').click()
   await expect(profile.locator('.team-count')).toHaveText('0')
   await expect(profile.getByText('No team members yet.')).toBeVisible()
+})
+
+test('signs out, rejects incorrect credentials, signs in, and handles an expired session', async ({ page }) => {
+  await page.goto(frontendUrl)
+  await page.getByRole('button', { name: 'Open profile', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Username', exact: true }).fill(testUsername)
+  await page.getByLabel('Password', { exact: true }).fill('incorrect-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Invalid username or password')
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+  await page.getByLabel('Password', { exact: true }).fill(testPassword)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Device Monitoring', exact: true })).toBeVisible()
+  await page.context().clearCookies()
+  await page.getByRole('button', { name: 'Refresh devices', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+})
+
+test('viewer accounts can view inventory but cannot register or change device status', async ({ page }) => {
+  await page.route(`${frontendUrl}/api/devices`, (route) => route.fulfill({
+    json: [{ device_id: 'RTR-101', name: 'Viewer router', device_type: 'router', ip_address: '192.168.1.1', status: 'online', location: null }],
+  }))
+  const response = await page.request.post(`${frontendUrl}/api/auth/login`, {
+    headers: { Origin: frontendUrl },
+    data: { username: 'browser-viewer', password: testPassword },
+  })
+  expect(response.status()).toBe(200)
+  await page.goto(frontendUrl)
+  await expect(page.getByRole('heading', { name: 'Device Monitoring', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Register device', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Open device registration', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Set offline', exact: true }).first()).toBeDisabled()
+  const mutation = await page.request.patch(`${frontendUrl}/api/devices/RTR-101/status`, {
+    headers: { Origin: frontendUrl },
+    data: { status: 'offline' },
+  })
+  expect(mutation.status()).toBe(403)
 })

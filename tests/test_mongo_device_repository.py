@@ -155,6 +155,7 @@ def test_mongo_repository_contract_and_backward_compatible_location() -> None:
 
 def test_mongodb_startup_initializes_indexes_and_serves_requests(
     monkeypatch: pytest.MonkeyPatch,
+    authenticated_client,
 ) -> None:
     db = FakeDatabase()
     closed: list[bool] = []
@@ -162,7 +163,7 @@ def test_mongodb_startup_initializes_indexes_and_serves_requests(
     monkeypatch.setattr("app.main.get_db", lambda: db)
     monkeypatch.setattr("app.main.close_mongo_client", lambda: closed.append(True))
 
-    with TestClient(create_app()) as client:
+    with authenticated_client(create_app()) as client:
         assert client.get("/health").json() == {"status": "ok"}
         assert len(db["devices"].indexes) == 1
         assert len(db["alerts"].indexes) == 2
@@ -184,7 +185,7 @@ def test_mongodb_startup_initializes_indexes_and_serves_requests(
             assert response.status_code == 200
         assert len(client.get("/alerts").json()) == 1
 
-    with TestClient(create_app()) as client:
+    with authenticated_client(create_app()) as client:
         assert len(client.get("/devices").json()) == 1
         assert len(client.get("/alerts").json()) == 1
 

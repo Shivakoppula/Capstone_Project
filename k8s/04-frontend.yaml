@@ -4,6 +4,15 @@ metadata:
   name: netpulse-frontend
   namespace: netpulse
 spec:
+  serviceAccountName: netpulse-runtime
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
   replicas: 2
   selector:
     matchLabels:
@@ -17,8 +26,42 @@ spec:
         - name: frontend
           image: netpulse-frontend:v1
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 64Mi
           ports:
-            - containerPort: 80
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 20
+          volumeMounts:
+            - name: nginx-tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: nginx-tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: nginx-cache
+          emptyDir:
+            sizeLimit: 16Mi
 ---
 apiVersion: v1
 kind: Service
@@ -26,10 +69,9 @@ metadata:
   name: netpulse-frontend
   namespace: netpulse
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: netpulse-frontend
   ports:
     - port: 80
-      targetPort: 80
-      nodePort: 30080
+      targetPort: 8080
